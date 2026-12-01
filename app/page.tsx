@@ -18,7 +18,7 @@ const steps = [
   {
     number: 3,
     title: "See if it matches",
-    description: "We compare it with the IReV portal.",
+    description: "We compare confirmed submissions with figures our administrators transcribe from INEC’s IReV portal.",
   },
 ];
 
@@ -37,7 +37,7 @@ export default function Home() {
           </h1>
 
           <p className="mt-4 max-w-[28rem] text-base font-normal leading-7 text-muted md:text-lg">
-            Photograph the result sheet at your polling unit and compare it with what INEC publishes.
+            Help check polling-unit results by sharing a photo of the publicly displayed result sheet.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 md:flex-row md:flex-wrap">

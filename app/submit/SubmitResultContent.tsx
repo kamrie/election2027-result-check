@@ -329,8 +329,8 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 					Submit a result
 				</h1>
 				<p className="mt-3 max-w-[650px] text-base leading-7 text-muted">
-					Photograph the result sheet posted at your polling unit and enter the
-					scores exactly as written.
+					Only submit figures from a publicly displayed polling-unit result sheet. Review all scores before submitting. OCR suggestions may contain errors.
+					{" "}A submission is unverified until it meets the confirmation criteria.
 				</p>
 
 				<section className="mt-6 border border-line bg-white p-4 shadow-[0_8px_12px_-8px_rgba(0,0,0,0.3)] md:p-5">

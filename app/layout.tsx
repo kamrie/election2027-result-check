@@ -7,7 +7,7 @@ import "@fontsource-variable/montserrat";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 
-const description = `${brandTagline} Compare polling unit results with the IReV portal.`;
+const description = `${brandTagline} Independent civic verification of polling-unit results from volunteer submissions and manually entered IReV figures.`;
 
 export const metadata: Metadata = {
   title: brandName,

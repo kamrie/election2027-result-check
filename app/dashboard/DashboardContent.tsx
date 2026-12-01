@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StatusTag, type StatusKey } from "@/components/StatusTag";
+import { VerificationNotice } from "@/components/VerificationNotice";
 
 type DashboardStatus = "mismatch" | "confirmed" | "unverified" | "matches" | "conflicting";
 type LocationOption = { id: number; name: string };
@@ -51,7 +52,7 @@ export default function DashboardContent({ stats, totalUnits, states, lgas, visi
     <main className="px-4 pb-10 pt-8 md:px-8 lg:px-10">
       <div className="mx-auto max-w-[1080px]">
         <h1 className="text-[2.2rem] font-bold leading-[1.1] text-brand md:text-[2.8rem]">Dashboard</h1>
-        <p className="mt-3 max-w-[650px] text-base leading-7 text-muted">See which polling units have results and where our scores differ from IReV.</p>
+        <VerificationNotice />
         <p className="mt-2 text-xs text-muted">Totals cover all polling units. Use filters to narrow the list.</p>
 
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

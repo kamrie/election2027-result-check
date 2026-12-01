@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { StatusTag } from "@/components/StatusTag";
+import { VerificationNotice } from "@/components/VerificationNotice";
 import { pollingUnitCode } from "@/lib/submission-validation";
 import { findSubmissionUnit } from "@/lib/submissions.server";
 import { compareTallies } from "@/lib/irev";
@@ -9,15 +10,6 @@ import { getActiveParties } from "@/lib/parties.server";
 import { getUnitVerification } from "@/lib/unit-verification.server";
 
 export const instant = false;
-
-const descriptions = {
-	"no-results": "No submissions have been made for this polling unit.",
-	unverified: "Submissions are awaiting another eligible match or evidence review.",
-	confirmed: "At least two accounts submitted matching scores and totals with no unresolved evidence flags.",
-	conflicting: "Eligible submissions disagree on scores or vote totals.",
-	matches: "The confirmed scores and vote totals match the entered IReV result.",
-	mismatch: "The confirmed tally differs from the entered IReV result. Differences are highlighted below.",
-};
 
 function ShieldIcon() {
 	return (
@@ -111,9 +103,7 @@ async function UnitPageContent({ params }: { params: Promise<{ CODE: string }> }
 					<div className="mt-4">
 						<StatusTag status={status} />
 					</div>
-					<p className="mt-3 max-w-[650px] text-sm leading-6 text-muted md:text-base">
-						{descriptions[status]}
-					</p>
+					<VerificationNotice status={status} />
 				</div>
 
 				{comparison === undefined && (

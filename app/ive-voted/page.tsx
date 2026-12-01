@@ -115,7 +115,7 @@ export default function IveVotedPage() {
             </div>
             {message && <p className="mt-3 text-sm text-brand-dark" role="status">{message}</p>}
             <p className="mt-5 border-l-2 border-brand bg-page px-3 py-2.5 text-xs leading-relaxed text-muted">
-              This card is a personal statement of participation, not official proof of voting. We never ask who you voted for.
+              This card is a voluntary personal statement, not official proof of voting. We never ask who you voted for.
             </p>
           </section>
         </div>

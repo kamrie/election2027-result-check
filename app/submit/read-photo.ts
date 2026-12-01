@@ -1,6 +1,6 @@
 import type { Worker as OcrWorker, PSM as PageSegMode } from "tesseract.js";
 import type { Party } from "@/lib/parties";
-import { agreedRowScores, alignedPartyCells, extractSuggestions, focusedScore, inkCellCandidates, scoreCellCandidates, type ScoreField } from "./ocr-suggestions";
+import { agreedRowScores, alignedPartyCells, conflictingOcrTotals, extractSuggestions, focusedScore, inkCellCandidates, scoreCellCandidates, type ScoreField } from "./ocr-suggestions";
 
 export type OcrDiagnostics = {
   mode: string;
@@ -57,60 +57,25 @@ async function scanImage(file: Blob, enhance = false) {
   }
 }
 
-function removeBlueRules(pixels: ImageData) {
-  const { data, width, height } = pixels;
-  const visited = new Uint8Array(width * height);
-  for (let start = 0; start < visited.length; start++) {
-    if (visited[start] || data[start * 4] !== 0) continue;
-    const component = [start];
-    visited[start] = 1;
-    let left = width, right = 0, top = height, bottom = 0;
-    for (let index = 0; index < component.length; index++) {
-      const point = component[index];
-      const x = point % width;
-      const y = Math.floor(point / width);
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-      for (let nextY = Math.max(0, y - 1); nextY <= Math.min(height - 1, y + 1); nextY++) {
-        for (let nextX = Math.max(0, x - 1); nextX <= Math.min(width - 1, x + 1); nextX++) {
-          const next = nextY * width + nextX;
-          if (visited[next] || data[next * 4] !== 0) continue;
-          visited[next] = 1;
-          component.push(next);
-        }
-      }
-    }
-    const span = right - left + 1;
-    // Only remove a long, thin rule cut by the crop edge. Keep the center
-    // of the crop intact, including any digit connected to the rule.
-    const thickness = bottom - top + 1;
-    const atSide = left === 0 || right === width - 1;
-    const atRowEdge = top === 0 || bottom === height - 1;
-    const longRule = span >= width * 0.35 && thickness <= Math.min(8, span / 12);
-    const clippedRule = atRowEdge && span >= 16 && thickness <= 2;
-    if (!atSide || (!longRule && !clippedRule)) continue;
-    for (const point of component) data.fill(255, point * 4, point * 4 + 3);
-  }
-}
-
-function isolateInk(source: HTMLCanvasElement, area: { left: number; top: number; width: number; height: number }, dark = false, checkSides = false, removeRules = false) {
+function isolateInk(
+  source: HTMLCanvasElement,
+  area: { left: number; top: number; width: number; height: number },
+  mode: "blue" | "saturated blue" | "dark" = "blue",
+  checkSides = false,
+) {
   const context = source.getContext("2d");
   if (!context || area.left + area.width > source.width || area.top + area.height > source.height) return;
   const pixels = context.getImageData(area.left, area.top, area.width, area.height);
-  for (let offset = 0; offset < pixels.data.length; offset += 4) {
-    const [red, green, blue] = pixels.data.subarray(offset, offset + 3);
-    const inkPixel = dark ? red * 0.299 + green * 0.587 + blue * 0.114 < 120
-      : red < 150 && blue - red > 22 && blue - green > 12;
-    const shade = inkPixel ? 0 : 255;
-    pixels.data[offset] = pixels.data[offset + 1] = pixels.data[offset + 2] = shade;
-  }
-  if (removeRules) removeBlueRules(pixels);
   let left = pixels.width, right = 0, top = pixels.height, bottom = 0;
   let ink = 0;
   for (let offset = 0; offset < pixels.data.length; offset += 4) {
-    if (pixels.data[offset] !== 0) continue;
+    const [red, green, blue] = pixels.data.subarray(offset, offset + 3);
+    const inkPixel = mode === "dark" ? red * 0.299 + green * 0.587 + blue * 0.114 < 120
+      : mode === "saturated blue" ? red < 100 && blue - red > 60 && blue - green > 45
+      : red < 150 && blue - red > 22 && blue - green > 12;
+    const shade = inkPixel ? 0 : 255;
+    pixels.data[offset] = pixels.data[offset + 1] = pixels.data[offset + 2] = shade;
+    if (!inkPixel) continue;
     const x = (offset / 4) % pixels.width;
     const y = Math.floor(offset / 4 / pixels.width);
     left = Math.min(left, x);
@@ -249,8 +214,9 @@ export async function readPhoto(
           result.data.text.trim() + " (" + result.data.confidence + "/100)";
         const top = Math.max(0, rectangle.top - 2);
         const extended = { ...rectangle, top, height: rectangle.height + rectangle.top - top + 2 };
+        // A strongly colored pen can be separated from blue-gray printed rules.
         const ink = await Promise.race([isolateInk(image.canvas, rectangle), interrupted])
-          ?? await Promise.race([isolateInk(image.canvas, extended, false, true, true), interrupted]);
+          ?? await Promise.race([isolateInk(image.canvas, extended, "saturated blue", true), interrupted]);
         const reads = ink ? [
           await recognize(ink, PSM.SINGLE_WORD),
           await recognize(ink, PSM.SINGLE_LINE),
@@ -290,8 +256,8 @@ export async function readPhoto(
     for (const { field, rectangle } of cells) {
       if (suggestions.has(field) || conflicts.has(field)) continue;
       const abbreviation = onDiagnostics ? parties.find(({ id }) => id === field)?.abbreviation : undefined;
-      const ink = await Promise.race([isolateInk(image.canvas, rectangle, false, true), interrupted])
-        ?? await Promise.race([isolateInk(image.canvas, rectangle, true, true), interrupted]);
+      const ink = await Promise.race([isolateInk(image.canvas, rectangle, "blue", true), interrupted])
+        ?? await Promise.race([isolateInk(image.canvas, rectangle, "dark", true), interrupted]);
       if (!ink) {
         if (onDiagnostics) cellReads.push(`Aligned cell ${abbreviation}: no isolated ink`);
         continue;
@@ -305,6 +271,11 @@ export async function readPhoto(
       }
     }
     if (recoveredTableScore) mode += " + aligned score cells";
+    const conflictingTotals = conflictingOcrTotals(suggestions);
+    for (const field of conflictingTotals) suggestions.delete(field);
+    if (conflictingTotals.length && onDiagnostics) {
+      cellReads.push("Totals left for manual review because they exceed accreditation: " + conflictingTotals.join(", "));
+    }
     onProgress(100);
     const { data, lines } = alternate && alternate.data.confidence > first.data.confidence ? alternate : first;
     onDiagnostics?.({

@@ -5,6 +5,24 @@ export type TotalField = "accredited" | "valid" | "rejected";
 export type ScoreField = number | TotalField;
 export type OcrSuggestions = Map<ScoreField, string>;
 
+export function conflictingOcrTotals(suggestions: OcrSuggestions): TotalField[] {
+  const accredited = suggestions.get("accredited");
+  if (accredited === undefined) return [];
+
+  const valid = suggestions.get("valid");
+  const rejected = suggestions.get("rejected");
+  const limit = Number(accredited);
+  const invalidValid = valid !== undefined && Number(valid) > limit;
+  const invalidRejected = rejected !== undefined && Number(rejected) > limit;
+  if (invalidValid && invalidRejected) return ["accredited", "valid", "rejected"];
+  if (invalidValid) return ["accredited", "valid"];
+  if (invalidRejected) return ["accredited", "rejected"];
+  if (valid !== undefined && rejected !== undefined && Number(valid) + Number(rejected) > limit) {
+    return ["accredited", "valid", "rejected"];
+  }
+  return [];
+}
+
 type Word = { text: string; confidence: number; bbox?: { x0: number; x1: number; y0: number; y1: number } };
 type Located = Word & { bbox: NonNullable<Word["bbox"]> };
 type Line = { words: Word[] };

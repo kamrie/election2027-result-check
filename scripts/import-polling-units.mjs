@@ -202,6 +202,7 @@ async function importUnits(states) {
   const pool = mysql.createPool({
     host: DB_HOST, port, user: DB_USER, password: DB_PASSWORD, database: DB_NAME,
     connectionLimit: 1,
+    ...(process.env.DB_SSL === "true" && { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }),
   });
   let connection;
   let committed = 0;

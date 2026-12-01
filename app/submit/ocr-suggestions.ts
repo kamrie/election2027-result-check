@@ -34,6 +34,13 @@ const y = ({ bbox }: Located) => (bbox.y0 + bbox.y1) / 2;
 const height = ({ bbox }: Located) => bbox.y1 - bbox.y0;
 const upper = ({ text }: Word) => text.trim().toUpperCase();
 
+function trailingPartyCode(words: Located[]) {
+  const length = words.at(-1) && upper(words.at(-1)!) === ")" ? 3 : 1;
+  const code = words.slice(-length);
+  const abbreviation = /^\(([A-Z]{1,8})\)$/.exec(code.map(upper).join(""))?.[1];
+  return abbreviation && code.every((word) => word.confidence >= labelConfidence) ? abbreviation : undefined;
+}
+
 function visualRows(lines: Line[]) {
   const words = lines.flatMap(({ words }) => words).filter((word): word is Located =>
     Boolean(word.bbox && word.bbox.y1 > word.bbox.y0 && word.bbox.x1 > word.bbox.x0),
@@ -83,12 +90,12 @@ function headerColumns(row: Located[]) {
   };
 }
 
-function wrappedHeader(rows: Located[][], index: number) {
+function wrappedHeader(rows: Located[][], index: number, requirePartyConfidence: boolean) {
   const abbreviations = rows[index].filter((word) => /^ABBREVIATIONS?$/.test(upper(word)) && word.confidence >= labelConfidence);
   if (abbreviations.length !== 1) return null;
   const [abbreviation] = abbreviations;
   const band = rows.flat().filter((word) => Math.abs(y(word) - y(abbreviation)) <= height(abbreviation) * 3.5);
-  const party = band.find((word) => upper(word) === "PARTY" && word.confidence >= labelConfidence
+  const party = band.find((word) => upper(word) === "PARTY" && (!requirePartyConfidence || word.confidence >= labelConfidence)
     && y(word) < y(abbreviation) && x(word) > abbreviation.bbox.x0 && x(word) < abbreviation.bbox.x1);
   const political = band.filter((word) => upper(word) === "POLITICAL" && word.confidence >= labelConfidence
     && word.bbox.x0 > abbreviation.bbox.x1);
@@ -114,16 +121,21 @@ function wrappedHeader(rows: Located[][], index: number) {
   };
 }
 
-function tableScores(lines: Line[], partyIds: Map<string, number>) {
-  const rows = visualRows(lines);
+function tableHeaders(rows: Located[][], requirePartyConfidence = true) {
   const wrapped = rows.flatMap((_, index) => {
-    const header = wrappedHeader(rows, index);
+    const header = wrappedHeader(rows, index, requirePartyConfidence);
     return header ? [header] : [];
   });
   const headers = wrapped.length ? wrapped : rows.flatMap((row, index) => {
     const columns = headerColumns(row);
     return columns ? [{ index, columns }] : [];
   });
+  return { headers, wrapped };
+}
+
+function tableScores(lines: Line[], partyIds: Map<string, number>) {
+  const rows = visualRows(lines);
+  const { headers, wrapped } = tableHeaders(rows);
   const candidates = new Map<ScoreField, string | null>();
   if (!headers.length) {
     const tableLike = rows.some((row) => {
@@ -141,16 +153,48 @@ function tableScores(lines: Line[], partyIds: Map<string, number>) {
     const labels = row.filter((word) => x(word) > columns.partyLeft && x(word) < columns.partyRight && partyIds.has(upper(word)));
     const cell = row.filter((word) => x(word) > columns.scoreLeft && x(word) < columns.scoreRight);
     const inside = cell.length === 1 && cell[0].bbox.x0 > columns.scoreLeft && cell[0].bbox.x1 < columns.scoreRight;
-    const printedCode = wrapped.length ? row
-      .filter((word) => x(word) > columns.partyRight && x(word) < columns.scoreLeft)
-      .map(upper).join(" ").match(/\(([A-Z]{1,8})\)\s*$/)?.[1] : undefined;
+    const printedCode = wrapped.length ? trailingPartyCode(row
+      .filter((word) => x(word) > columns.partyRight && x(word) < columns.scoreLeft)) : undefined;
     for (const label of labels) {
       const id = partyIds.get(upper(label))!;
       record(candidates, id, labels.length === 1 && label.confidence >= labelConfidence && inside
-        && (!printedCode || printedCode === upper(label)) ? readNumber(cell) : null);
+        && (!wrapped.length || printedCode === upper(label)) ? readNumber(cell) : null);
     }
   }
   return candidates;
+}
+
+export function alignedPartyCells(lines: Line[], parties: Pick<Party, "id" | "abbreviation">[]) {
+  const rows = visualRows(lines);
+  // This pass also requires matching printed abbreviations and two focused reads.
+  // The redundant PARTY heading may be faint if the other column labels are clear.
+  const { headers } = tableHeaders(rows, false);
+  if (headers.length !== 1) return [];
+  const [{ index, columns }] = headers;
+  const ids = new Map(parties.map(({ id, abbreviation }) => [abbreviation.toUpperCase(), id]));
+  const matches = new Map<number, { field: number; rectangle: { left: number; top: number; width: number; height: number } } | null>();
+  for (const row of rows.slice(index + 1)) {
+    if (/\b(?:TOTAL|NUMBER OF) (?:NUMBER OF )?(?:ACCREDITED|VALID|REJECTED|VOTES)\b/.test(row.map(upper).join(" "))) break;
+    const labels = row.filter((word) => x(word) > columns.partyLeft && x(word) < columns.partyRight && ids.has(upper(word)));
+    if (labels.length !== 1 || labels[0].confidence < labelConfidence) continue;
+    const [label] = labels;
+    const field = ids.get(upper(label))!;
+    const nameWords = row.filter((word) => word.bbox.x0 >= label.bbox.x1
+      && word.bbox.x1 < columns.scoreLeft);
+    if (trailingPartyCode(nameWords) !== upper(label)) continue;
+    const left = Math.ceil(columns.scoreLeft);
+    const right = Math.floor(columns.scoreRight);
+    const top = label.bbox.y0 - Math.floor(height(label) / 4);
+    const bottom = label.bbox.y1 + Math.floor(height(label) / 4);
+    if (right <= left || top < 0) continue;
+    matches.set(field, matches.has(field) ? null : {
+      field, rectangle: { left, top, width: right - left, height: bottom - top },
+    });
+  }
+  const cells = [...matches.values()].filter((cell) => cell !== null);
+  return cells.filter(({ field, rectangle }) => cells.every((other) => other.field === field
+    || rectangle.top + rectangle.height <= other.rectangle.top
+    || other.rectangle.top + other.rectangle.height <= rectangle.top));
 }
 
 function corroboratedRows(rows: Word[][], partyIds: Map<string, number>) {
@@ -263,7 +307,9 @@ export function agreedRowScores(first: Line[], second: Line[], parties: Pick<Par
   return scores;
 }
 
-export function extractSuggestions(lines: Line[], parties: Pick<Party, "id" | "abbreviation">[]): OcrSuggestions {
+export function extractSuggestions(
+  lines: Line[], parties: Pick<Party, "id" | "abbreviation">[], conflicts?: Set<ScoreField>,
+): OcrSuggestions {
   const partyIds = new Map(parties.map((party) => [party.abbreviation.toUpperCase(), party.id]));
   const table = tableScores(lines, partyIds);
   const candidates = table ?? new Map<ScoreField, string | null>();
@@ -273,6 +319,7 @@ export function extractSuggestions(lines: Line[], parties: Pick<Party, "id" | "a
       upper(word).split(/([:=])/).filter(Boolean).map((text) => ({ text, confidence: word.confidence })),
     );
     if (/^\d{1,2}[.)]$/.test(words[0]?.text ?? "")) words.shift();
+    if (/^\d{1,2}$/.test(words[0]?.text ?? "") && /^(?:TOTAL|NUMBER)$/.test(words[1]?.text ?? "")) words.shift();
     if (words.length < 2) continue;
 
     let length = 1;
@@ -288,7 +335,15 @@ export function extractSuggestions(lines: Line[], parties: Pick<Party, "id" | "a
     const label = words.slice(0, length);
     const tail = words.slice(length);
     if (/^[:=]$/.test(tail[0]?.text ?? "")) tail.shift();
-    record(candidates, field, label.every((word) => word.confidence >= labelConfidence) ? readNumber(tail) : null);
+    const value = label.every((word) => word.confidence >= labelConfidence) ? readNumber(tail) : null;
+    if (typeof field === "number") {
+      record(candidates, field, value);
+    } else if (value !== null) {
+      // EC8A can print the same total above and below the party table.
+      const existing = candidates.get(field);
+      if (existing !== undefined && existing !== value) conflicts?.add(field);
+      candidates.set(field, existing === undefined || existing === value ? value : null);
+    }
   }
 
   return new Map([...candidates].filter((entry): entry is [ScoreField, string] => entry[1] !== null));

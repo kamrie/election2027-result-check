@@ -7,10 +7,12 @@ import { readPhoto, type OcrDiagnostics } from "./read-photo";
 
 type Photo = { file: File; url: string };
 
-export default function PhotoOcr({ photos, parties, disabled, onSuggestions, onRunningChange }: {
+export default function PhotoOcr({ photos, parties, disabled, filledCount, remainingCount, onSuggestions, onRunningChange }: {
   photos: Photo[];
   parties: Party[];
   disabled: boolean;
+  filledCount: number;
+  remainingCount: number;
   onSuggestions: (suggestions: OcrSuggestions) => void;
   onRunningChange: (running: boolean) => void;
 }) {
@@ -46,16 +48,16 @@ export default function PhotoOcr({ photos, parties, disabled, onSuggestions, onR
     onRunningChange(true);
     setProgress(null);
     setMessage("");
+    setSuggestionCount(null);
     if (process.env.NODE_ENV === "development") {
       setDiagnostics(null);
       setDebugError("");
-      setSuggestionCount(null);
     }
     try {
       const suggestions = await readPhoto(photo.file, parties, controller.signal, setProgress,
         process.env.NODE_ENV === "development" ? setDiagnostics : undefined);
       if (controller.signal.aborted) return;
-      if (process.env.NODE_ENV === "development") setSuggestionCount(suggestions.size);
+      setSuggestionCount(suggestions.size);
       onSuggestions(suggestions);
       setMessage(suggestions.size
         ? "Review the suggestions against the sheet. Enter any remaining figures manually."
@@ -104,6 +106,11 @@ export default function PhotoOcr({ photos, parties, disabled, onSuggestions, onR
         </div>
       )}
       {message && <p role="status" className="mt-3 text-sm font-medium text-ink">{message}</p>}
+      {!running && (filledCount > 0 || suggestionCount !== null) && (
+        <p className="mt-2 text-sm font-bold text-brand">
+          Fields filled from photo: {filledCount}. Still blank: {remainingCount}.
+        </p>
+      )}
       {process.env.NODE_ENV === "development" && (diagnostics || debugError) && (
         <details className="mt-4 border border-line p-3 text-sm text-ink">
           <summary className="cursor-pointer font-bold text-brand">OCR diagnostics (development only)</summary>

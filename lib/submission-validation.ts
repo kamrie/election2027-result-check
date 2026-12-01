@@ -1,7 +1,9 @@
 import { z } from "zod";
 
-export const maxPhotos = 6;
-export const maxPhotoBytes = 5_000_000;
+export const maxPhotos = 3;
+export const maxPhotoBytes = 1_200_000;
+export const maxTotalPhotoBytes = 4_000_000;
+export const photosTooLarge = "Photos are too large. Please use smaller photos.";
 export const maxVoteCount = 2_147_483_647;
 export const photoTypes = ["image/jpeg", "image/png"] as const;
 

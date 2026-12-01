@@ -1,0 +1,19 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TallyVote OCR benchmark</title>
+<script type="importmap">{"imports":{"tesseract.js":"/tesseract.js","@/lib/submission-validation":"/vote-limit.js"}}</script>
+<script type="module" src="/benchmark.js"></script>
+<main>
+  <h1>TallyVote OCR benchmark</h1>
+  <p>Select an original sheet and a verified field manifest. The image is processed locally.</p>
+  <form>
+    <p><label>Result sheet <input id="sheet" type="file" accept="image/*" required></label></p>
+    <p><label>Field manifest <input id="manifest" type="file" accept=".json" required></label></p>
+    <button>Compare OCR</button>
+  </form>
+  <pre id="report" role="status" style="white-space:pre-wrap"></pre>
+<fieldset id="suggestions" hidden></fieldset><p>Benchmark only. Review all suggestions. This page cannot submit election results.</p></main>
+</html>
+

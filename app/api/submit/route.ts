@@ -6,9 +6,9 @@ import { hashPhoto } from "@/lib/photo-evidence.mjs";
 import { getActiveParties } from "@/lib/parties.server";
 import { findSubmissionUnit, hasSubmitted, saveSubmission, SubmissionCommitError } from "@/lib/submissions.server";
 import { hasPhotoStorage, photoId, removePhotos, storageUnavailable, uploadPhoto, validatePhoto } from "@/lib/submission-photos.server";
-import { maxPhotoBytes, maxPhotos, submissionPhotos, submissionSchema } from "@/lib/submission-validation";
+import { maxPhotoBytes, maxTotalPhotoBytes, photosTooLarge, submissionPhotos, submissionSchema } from "@/lib/submission-validation";
 
-const bodyLimit = maxPhotos * maxPhotoBytes + 65_536;
+const bodyLimit = maxTotalPhotoBytes + 65_536;
 const duplicate = { error: "You have already submitted a result for this polling unit." };
 
 class UploadTooLarge extends Error {}
@@ -48,8 +48,15 @@ export async function POST(request: NextRequest) {
   try {
     form = await readForm(request, contentType);
   } catch (error) {
-    if (error instanceof UploadTooLarge) return authResponse({ error: "The upload is too large." }, 413);
+    if (error instanceof UploadTooLarge) return authResponse({ error: photosTooLarge }, 413);
     return authResponse({ error: "Could not read the result and photos." }, 400);
+  }
+
+  const photoEntries = form.getAll("photos");
+  const files = photoEntries.filter((entry): entry is File => typeof entry !== "string");
+  if (files.some(({ size }) => size > maxPhotoBytes)
+    || files.reduce((total, { size }) => total + size, 0) > maxTotalPhotoBytes) {
+    return authResponse({ error: photosTooLarge }, 413);
   }
 
   const [result] = form.getAll("result");
@@ -60,8 +67,8 @@ export async function POST(request: NextRequest) {
   }
   const parsed = submissionSchema.safeParse(payload);
   if (!parsed.success) return authResponse({ error: parsed.error.issues[0].message }, 400);
-  const photos = submissionPhotos.safeParse(form.getAll("photos"));
-  if (!photos.success) return authResponse({ error: "Add 1 to 6 JPEG or PNG photos, up to 5 MB each." }, 400);
+  const photos = submissionPhotos.safeParse(photoEntries);
+  if (!photos.success) return authResponse({ error: "Add 1 to 3 JPEG or PNG photos, up to 1.2 MB each." }, 400);
 
   const ids: string[] = [];
   let uploading = false;

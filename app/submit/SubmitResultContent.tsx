@@ -10,6 +10,12 @@ import PhotoOcr from "./PhotoOcr";
 import type { OcrSuggestions, ScoreField, TotalField } from "./ocr-suggestions";
 import type { Party } from "@/lib/parties";
 
+const maxPreparedPhotoBytes = 3_500_000;
+
+function photoSize(bytes: number) {
+	return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(2)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+}
+
 function CameraIcon() {
 	return (
 		<svg
@@ -114,7 +120,7 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 	const router = useRouter();
 	const previewUrls = useRef(new Set<string>());
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+	const [photos, setPhotos] = useState<{ file: File; original: File; url: string }[]>([]);
 	const [preparing, setPreparing] = useState(false);
 	const [progress, setProgress] = useState<number | null>(null);
 	const [photoError, setPhotoError] = useState("");
@@ -165,7 +171,9 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 	const scoresMatch = liveCheckVisible && partyTotal === validNumber;
 	const accreditationPasses = liveCheckVisible && validPlusRejected <= accreditedNumber;
 	const rulesPass = scoresMatch && accreditationPasses;
-	const canSubmit = storageReady && !preparing && !scanning && progress === null && photos.length > 0
+	const totalPhotoBytes = photos.reduce((total, { file }) => total + file.size, 0);
+	const photosOverLimit = totalPhotoBytes > maxPreparedPhotoBytes;
+	const canSubmit = storageReady && !preparing && !scanning && progress === null && photos.length > 0 && !photosOverLimit
 		&& valuesAreWholeNumbers && confirmed && (rulesPass || exactAsWritten);
 
 	function editFigure(field: ScoreField, value: string) {
@@ -203,7 +211,7 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 
 	async function addPhotos(files: File[]) {
 		if (!files.length || preparing) return;
-		setPhotoError(files.length + photos.length > maxPhotos ? "You can add up to six photos." : "");
+		setPhotoError(files.length + photos.length > maxPhotos ? "You can add up to three photos." : "");
 		setPreparing(true);
 		for (const file of files.slice(0, maxPhotos - photos.length)) {
 			try {
@@ -211,7 +219,7 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 				if (!fileInputRef.current) return;
 				const url = URL.createObjectURL(compressed);
 				previewUrls.current.add(url);
-				setPhotos((current) => [...current, { file: compressed, url }]);
+				setPhotos((current) => [...current, { file: compressed, original: file, url }]);
 			} catch {
 				setPhotoError("A photo could not be prepared. Choose a readable JPEG or PNG.");
 			}
@@ -393,7 +401,7 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 							Tap to take a photo or choose a file
 						</span>
 						<span className="mt-1 text-xs text-muted">
-							Form EC8A. Up to six JPEG or PNG photos. Make sure scores and signatures are readable.
+							Form EC8A. Up to three JPEG or PNG photos. Make sure scores and signatures are readable.
 						</span>
 					</button>
 
@@ -413,6 +421,9 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 											alt={`Result sheet preview ${index + 1}`}
 											className="h-full w-full object-cover"
 										/>
+										<span className="absolute bottom-1 left-1 bg-white px-1.5 py-0.5 text-xs font-bold text-ink">
+											Photo {index + 1} · {photoSize(photo.file.size)}
+										</span>
 										<button
 											type="button"
 											aria-label={`Remove photo ${index + 1}`}
@@ -438,11 +449,18 @@ export default function SubmitResultContent({ parties, selectedUnit, unitRequest
 							</div>
 							<p className="mt-2 text-sm font-bold text-brand">
 								{photos.length}{" "}
-								{photos.length === 1 ? "photo" : "photos"} added
+								{photos.length === 1 ? "photo" : "photos"} added · Total compressed size {photoSize(totalPhotoBytes)}
 							</p>
+							{photosOverLimit && (
+								<p role="alert" className="mt-2 text-sm font-bold text-[#8B1C13]">
+									These photos are too large. Take a closer photo or remove one.
+								</p>
+							)}
 						</div>
 					)}
-					<PhotoOcr photos={photos} parties={parties} disabled={preparing || progress !== null}
+					<PhotoOcr photos={photos.map(({ original, url }) => ({ file: original, url }))} parties={parties} disabled={preparing || progress !== null}
+						filledCount={entry.suggested.size} remainingCount={parties.filter(({ id }) => !scores[id]).length
+							+ totalFields.filter(({ key }) => !scores[key]).length}
 						onSuggestions={applySuggestions} onRunningChange={setScanning} />
 				</section>
 

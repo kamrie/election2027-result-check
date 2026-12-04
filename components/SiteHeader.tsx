@@ -10,6 +10,7 @@ const publicLinks = [
 	{ label: "Home", href: "\/" },
 	{ label: "Find your polling unit", href: "\/find-unit" },
 	{ label: "Dashboard", href: "\/dashboard" },
+	{ label: "About", href: "/about" },
 ];
 
 export function SiteHeader({ authenticated = false }: { authenticated?: boolean }) {
@@ -42,6 +43,7 @@ export function SiteHeader({ authenticated = false }: { authenticated?: boolean 
 							<Link
 								key={item.label}
 								href={item.href}
+								aria-current={pathname === item.href.split("?")[0] ? "page" : undefined}
 								className={`transition-opacity hover:opacity-75 ${
 									pathname === item.href.split("?")[0]
 										? "border-b-2 border-brand pb-1 font-bold text-brand"
@@ -105,6 +107,7 @@ export function SiteHeader({ authenticated = false }: { authenticated?: boolean 
 							key={item.label}
 							href={item.href}
 							onClick={() => setIsMenuOpen(false)}
+							aria-current={pathname === item.href.split("?")[0] ? "page" : undefined}
 							className="flex h-[52px] items-center border-b border-line px-4 text-base font-medium text-ink last:border-b-0 hover:font-bold hover:text-brand md:px-8"
 						>
 							{item.label}

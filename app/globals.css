@@ -33,3 +33,57 @@ img,
 svg {
   display: block;
 }
+
+.about-hero {
+  padding-block: 48px 32px;
+}
+
+.about-hero-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-brand-dark);
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.about-hero-eyebrow::before {
+  content: "";
+  flex: 0 0 28px;
+  height: 2px;
+  background: var(--color-brand);
+}
+
+.about-hero-headline {
+  margin-block-start: 16px;
+  max-inline-size: 23ch;
+  color: var(--color-brand-dark);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+@media (min-width: 768px) {
+  .about-hero {
+    padding-block: 56px 40px;
+  }
+
+  .about-hero-eyebrow {
+    font-size: 18px;
+  }
+
+  .about-hero-headline {
+    font-size: 42px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .about-hero-headline {
+    font-size: 48px;
+  }
+}
